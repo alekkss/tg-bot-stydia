@@ -4,6 +4,7 @@ from telegram.ext import ContextTypes
 
 from .base_handler import BaseHandler
 from src.bot.services.access_service import access_service
+from src.bot.utils.keyboard_builder import KeyboardBuilder
 from src.core.logger import logger
 
 
@@ -44,17 +45,16 @@ class AdminHandler(BaseHandler):
             )
             return
         
-        # Заглушка для администраторов
+        # Сообщение админ-панели с кнопками
         admin_message = (
             "🔧 <b>Админ-панель</b>\n\n"
-            "⚙️ Панель находится в разработке.\n"
-            "🚀 Скоро здесь появятся инструменты управления ботом."
+            "Выберите действие:"
         )
         
         await self._send_admin_panel(update, admin_message)
     
     async def _send_admin_panel(self, update: Update, message: str) -> None:
-        """Отправить сообщение админ-панели.
+        """Отправить сообщение админ-панели с кнопками.
         
         Args:
             update: Объект обновления от Telegram
@@ -63,7 +63,8 @@ class AdminHandler(BaseHandler):
         if update.message:
             await update.message.reply_text(
                 message,
-                parse_mode="HTML"
+                parse_mode="HTML",
+                reply_markup=KeyboardBuilder.build_admin_menu()
             )
             logger.info(f"Админ-панель показана пользователю {update.effective_user.id}")
 

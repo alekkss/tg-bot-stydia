@@ -1,10 +1,19 @@
 """Точка входа приложения."""
-import asyncio
-from telegram.ext import Application, CommandHandler
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    ConversationHandler,
+    CallbackQueryHandler,
+    MessageHandler,
+    filters
+)
 
 from src.core.config import config
 from src.core.logger import logger
 from src.bot.handlers.admin_handler import admin_handler
+from src.bot.handlers.notification_handler import NotificationHandler
+from src.bot.services.notification_service import NotificationService
+from src.bot.states.notification_states import NotificationStates
 
 
 class TelegramBot:
@@ -36,11 +45,59 @@ class TelegramBot:
         )
         logger.info(f"Зарегистрирована команда /{admin_handler.command}")
         
-        # Здесь можно добавить регистрацию других команд
-        # Пример:
-        # self._application.add_handler(
-        #     CommandHandler(start_handler.command, start_handler.handle)
-        # )
+        # Создание сервисов и обработчиков для уведомлений
+        notification_service = NotificationService(bot=self._application.bot)
+        notification_handler = NotificationHandler(notification_service=notification_service)
+        
+        # Регистрация ConversationHandler для процесса создания уведомлений
+        notification_conversation = ConversationHandler(
+            entry_points=[
+                CallbackQueryHandler(
+                    notification_handler.show_notification_menu,
+                    pattern="^notifications$"
+                )
+            ],
+            states={
+                NotificationStates.NOTIFICATION_MENU.value: [
+                    CallbackQueryHandler(
+                        notification_handler.start_test_notification,
+                        pattern="^notify_test$"
+                    ),
+                    CallbackQueryHandler(
+                        notification_handler.show_broadcast_stub,
+                        pattern="^notify_broadcast$"
+                    ),
+                    CallbackQueryHandler(
+                        notification_handler.back_to_admin,
+                        pattern="^back_to_admin$"
+                    )
+                ],
+                NotificationStates.WAITING_TEST_MESSAGE.value: [
+                    MessageHandler(
+                        filters.TEXT | filters.PHOTO | filters.VIDEO,
+                        notification_handler.receive_test_message
+                    )
+                ],
+                NotificationStates.CONFIRM_TEST_MESSAGE.value: [
+                    CallbackQueryHandler(
+                        notification_handler.confirm_test_notification,
+                        pattern="^confirm_yes$"
+                    ),
+                    CallbackQueryHandler(
+                        notification_handler.cancel_test_notification,
+                        pattern="^confirm_no$"
+                    )
+                ]
+            },
+            fallbacks=[
+                CommandHandler("cancel", notification_handler.cancel)
+            ],
+            name="notification_conversation",
+            persistent=False
+        )
+        
+        self._application.add_handler(notification_conversation)
+        logger.info("Зарегистрирован ConversationHandler для уведомлений")
     
     async def _post_init(self, application: Application) -> None:
         """Действия после инициализации приложения.
@@ -78,7 +135,7 @@ class TelegramBot:
             # Запуск polling
             logger.info("Начинаю polling...")
             self._application.run_polling(
-                allowed_updates=["message"],
+                allowed_updates=["message", "callback_query"],
                 drop_pending_updates=True
             )
             
