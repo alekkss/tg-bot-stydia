@@ -1,7 +1,7 @@
 """Сервис отправки уведомлений пользователям."""
 from typing import List, Optional
 from telegram import Bot, Message, PhotoSize, Video, Document, Audio
-from telegram.error import TelegramError
+from telegram.error import TelegramError, Forbidden, BadRequest
 
 from src.core.logger import logger
 
@@ -22,6 +22,30 @@ class NotificationService:
         """
         self._bot = bot
         logger.info("NotificationService инициализирован")
+    
+    def _is_user_unavailable_error(self, error: TelegramError) -> bool:
+        """Проверить, является ли ошибка связанной с недоступностью пользователя.
+        
+        Args:
+            error: Ошибка Telegram API
+            
+        Returns:
+            True если пользователь недоступен (заблокировал бота, не запускал, удалён)
+        """
+        if isinstance(error, Forbidden):
+            return True
+        
+        if isinstance(error, BadRequest):
+            error_message = str(error).lower()
+            unavailable_keywords = [
+                "chat not found",
+                "user is deactivated",
+                "bot was blocked",
+                "user_id_invalid"
+            ]
+            return any(keyword in error_message for keyword in unavailable_keywords)
+        
+        return False
     
     async def send_text_notification(
         self,
@@ -51,7 +75,10 @@ class NotificationService:
                 successful_count += 1
                 logger.debug(f"Уведомление отправлено пользователю {user_id}")
             except TelegramError as e:
-                logger.error(f"Ошибка отправки уведомления пользователю {user_id}", exc_info=e)
+                if self._is_user_unavailable_error(e):
+                    logger.info(f"Пользователь {user_id} недоступен (не запускал бота или заблокировал): {e}")
+                else:
+                    logger.error(f"Ошибка отправки уведомления пользователю {user_id}", exc_info=e)
         
         logger.info(f"Отправлено {successful_count}/{len(user_ids)} уведомлений")
         return successful_count
@@ -87,7 +114,10 @@ class NotificationService:
                 successful_count += 1
                 logger.debug(f"Фото-уведомление отправлено пользователю {user_id}")
             except TelegramError as e:
-                logger.error(f"Ошибка отправки фото пользователю {user_id}", exc_info=e)
+                if self._is_user_unavailable_error(e):
+                    logger.info(f"Пользователь {user_id} недоступен (не запускал бота или заблокировал): {e}")
+                else:
+                    logger.error(f"Ошибка отправки фото пользователю {user_id}", exc_info=e)
         
         logger.info(f"Отправлено {successful_count}/{len(user_ids)} фото-уведомлений")
         return successful_count
@@ -123,7 +153,10 @@ class NotificationService:
                 successful_count += 1
                 logger.debug(f"Видео-уведомление отправлено пользователю {user_id}")
             except TelegramError as e:
-                logger.error(f"Ошибка отправки видео пользователю {user_id}", exc_info=e)
+                if self._is_user_unavailable_error(e):
+                    logger.info(f"Пользователь {user_id} недоступен (не запускал бота или заблокировал): {e}")
+                else:
+                    logger.error(f"Ошибка отправки видео пользователю {user_id}", exc_info=e)
         
         logger.info(f"Отправлено {successful_count}/{len(user_ids)} видео-уведомлений")
         return successful_count
@@ -156,7 +189,10 @@ class NotificationService:
                 successful_count += 1
                 logger.debug(f"Сообщение переслано пользователю {user_id}")
             except TelegramError as e:
-                logger.error(f"Ошибка пересылки сообщения пользователю {user_id}", exc_info=e)
+                if self._is_user_unavailable_error(e):
+                    logger.info(f"Пользователь {user_id} недоступен (не запускал бота или заблокировал): {e}")
+                else:
+                    logger.error(f"Ошибка пересылки сообщения пользователю {user_id}", exc_info=e)
         
         logger.info(f"Переслано {successful_count}/{len(user_ids)} сообщений")
         return successful_count
